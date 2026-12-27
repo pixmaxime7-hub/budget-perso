@@ -322,50 +322,6 @@ ol.steps li{margin:3px 0}
 @keyframes drawarc{from{stroke-dasharray:0 999}}
 .pie-wrap.anim .seg-arc{animation:drawarc .7s cubic-bezier(.2,.8,.2,1) both}
 @media (prefers-reduced-motion: reduce){.pie-wrap.anim .seg-arc{animation:none}}
-#dragon{position:fixed;inset:0;width:100%;height:100%;z-index:24;pointer-events:none}
-/* Sou, la mascotte */
-.sou{position:fixed;left:0;top:0;width:36px;height:43px;z-index:25;will-change:transform;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.sou svg{width:100%;height:100%;overflow:visible;display:block}
-.sou .coin{fill:var(--or)}
-.sou .rim{fill:none;stroke:color-mix(in srgb,var(--noir) 35%,var(--or));stroke-width:1.2}
-.sou .shine{fill:none;stroke:color-mix(in srgb,var(--cristal) 70%,var(--or));stroke-width:1.6;stroke-linecap:round}
-.sou .eye{fill:var(--cristal)} .sou .pupil{fill:var(--noir)}
-.sou .mouth,.sou .shut path{fill:none;stroke:var(--noir);stroke-width:1.4;stroke-linecap:round}
-.sou .shut{display:none}
-.sou .legL path,.sou .legR path,.sou .armL path,.sou .armR path{stroke:color-mix(in srgb,var(--noir) 30%,var(--or));stroke-width:2.2;stroke-linecap:round;fill:none}
-.sou .legL,.sou .legR,.sou .armL,.sou .armR,.sou .body{transform-box:fill-box}
-.sou .legL,.sou .legR{transform-origin:50% 0}
-.sou .armL{transform-origin:100% 100%} .sou .armR{transform-origin:0 100%}
-.sou .zzz{position:absolute;right:-6px;top:-10px;font-family:var(--num);font-size:12px;color:var(--cristal);opacity:0}
-.sou.face-l svg{transform:scaleX(-1)}
-.sou.walk .legL{animation:legA .36s ease-in-out infinite alternate}
-.sou.walk .legR{animation:legA .36s ease-in-out infinite alternate-reverse}
-.sou.walk .body{animation:bob .36s ease-in-out infinite alternate}
-.sou.walk .armL,.sou.walk .armR{transform:rotate(35deg)}
-@keyframes legA{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
-@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-1.5px)}}
-.sou.sit .legL,.sou.sit .legR{animation:dangle 1.4s ease-in-out infinite alternate}
-.sou.sit .legR{animation-delay:-.7s}
-@keyframes dangle{from{transform:rotate(-30deg)}to{transform:rotate(20deg)}}
-.sou.sit .armL,.sou.sit .armR{transform:rotate(80deg)}
-.sou.hang{transform-origin:50% 0}
-.sou.hang svg{animation:swing 2.2s ease-in-out infinite alternate;transform-origin:50% 0}
-.sou.hang.face-l svg{animation-name:swingL}
-@keyframes swing{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
-@keyframes swingL{from{transform:scaleX(-1) rotate(-9deg)}to{transform:scaleX(-1) rotate(9deg)}}
-.sou.hang .armL{transform:rotate(-38deg) translate(3px,-4px)} .sou.hang .armR{transform:rotate(38deg) translate(-3px,-4px)}
-.sou.hang .legL,.sou.hang .legR{animation:dangle 1.1s ease-in-out infinite alternate}
-.sou.sleep .eyes{display:none} .sou.sleep .shut{display:block}
-.sou.sleep .zzz{animation:zz 2.4s ease-in-out infinite}
-.sou.sleep .body{animation:breathe 2.4s ease-in-out infinite}
-@keyframes zz{0%{opacity:0;transform:translate(0,4px) scale(.7)}30%{opacity:1}100%{opacity:0;transform:translate(6px,-10px) scale(1.2)}}
-@keyframes breathe{50%{transform:scale(1.04,.97)}}
-.sou.air .legL{transform:rotate(-30deg)} .sou.air .legR{transform:rotate(30deg)} .sou.air .armL{transform:rotate(-30deg)} .sou.air .armR{transform:rotate(30deg)}
-.sou.spin svg{animation:spinY .6s ease-in-out}
-@keyframes spinY{to{transform:rotateY(720deg)}}
-.sou-spark{position:fixed;width:5px;height:5px;border-radius:50%;background:var(--or);z-index:26;pointer-events:none;animation:spark .7s ease-out forwards}
-@keyframes spark{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
-@media (prefers-reduced-motion: reduce){.sou *{animation:none !important}.sou-spark{display:none}}
 .bil-chart{width:100%;height:auto;display:block;overflow:visible}
 .bil-chart text{font-family:var(--body);font-size:10px;fill:var(--muted)}
 .bil-chart .bar{cursor:pointer;transition:opacity .2s}
@@ -584,24 +540,6 @@ ol.steps li{margin:3px 0}
   </div>
 </nav>
 
-<canvas id="dragon" aria-hidden="true"></canvas>
-<div id="sou" class="sou hidden" aria-label="Sou, la mascotte. Touche-le pour le faire sauter" role="img">
-  <svg viewBox="0 0 40 48" aria-hidden="true">
-    <g class="legL"><path d="M15 36 L13 45" /><path d="M11 45 L15 45" /></g>
-    <g class="legR"><path d="M25 36 L27 45" /><path d="M25 45 L29 45" /></g>
-    <g class="armL"><path d="M7 22 L2 16" /></g>
-    <g class="armR"><path d="M33 22 L38 16" /></g>
-    <g class="body">
-      <circle cx="20" cy="22" r="15" class="coin"/>
-      <circle cx="20" cy="22" r="11.5" class="rim"/>
-      <path d="M11 13 A13 13 0 0 1 19 9" class="shine"/>
-      <g class="eyes"><ellipse cx="15.5" cy="21" rx="2.6" ry="3.2" class="eye"/><ellipse cx="24.5" cy="21" rx="2.6" ry="3.2" class="eye"/><circle cx="16.2" cy="21.6" r="1.3" class="pupil"/><circle cx="25.2" cy="21.6" r="1.3" class="pupil"/></g>
-      <g class="shut"><path d="M13 21.5 Q15.5 23.5 18 21.5"/><path d="M22 21.5 Q24.5 23.5 27 21.5"/></g>
-      <path d="M17 27.5 Q20 29.5 23 27.5" class="mouth"/>
-    </g>
-  </svg>
-  <span class="zzz">z</span>
-</div>
 <div id="sheetRoot"></div>
 <div id="toastRoot"></div>
 

@@ -287,7 +287,7 @@ function setSync(txt,on){ $("#syncTxt").textContent=txt; $("#syncDot").classList
 function render(){
   if(!state.settings) return;
   refreshCats(); applyUI();
-  try{ syncSou(); syncDragon(); syncAv(); }catch(e){}
+  try{ syncAv(); }catch(e){}
   const [y,mo]=state.cur.split("-").map(Number);
   $("#monthTitle").textContent = FR_MONTHS[mo-1] + (y!==new Date().getFullYear()?" "+y:"");
   $("#demoBanner").classList.toggle("hidden",!state.demo);
@@ -495,10 +495,7 @@ function drawSpark(vals){
 function renderSet(){
   const ui=state.settings.ui||{};
   $("#uiBox").innerHTML=`
-    <div class="field" style="margin-top:0"><label for="uName">Ton prénom</label><input id="uName" value="${esc(ui.name||"")}" placeholder="Affiché en haut de l'app"></div>
-    <label class="check"><input type="checkbox" id="uSou" ${ui.mascot===false?"":"checked"}><span>Afficher Sou, la petite pièce qui se balade dans l'app</span></label>
-    <label class="check"><input type="checkbox" id="uDragon" ${ui.dragon===false?"":"checked"}><span>Afficher Nuage, le dragon qui traverse l'écran de temps en temps</span></label>
-    <button type="button" class="btn sm quiet" id="callDragon" style="align-self:flex-start;margin-top:8px">Appeler Nuage</button>`;
+    <div class="field" style="margin-top:0"><label for="uName">Ton prénom</label><input id="uName" value="${esc(ui.name||"")}" placeholder="Affiché en haut de l'app"></div>`;
   $("#catEdit").innerHTML=["rev","fix","var","epa","int"].map(g=>{
     const list=CATS.filter(c=>c.g===g); if(!list.length) return "";
     return `<div class="grouplabel">${GROUPS[g].n}</div>`+list.map(c=>`<button class="catrow" data-editcat="${esc(c.id)}"><span class="row"><i class="sw" style="background:${catColor(c)};width:12px;height:12px;border-radius:4px"></i>${esc(c.n)}</span><span class="muted small">Modifier</span></button>`).join("");
@@ -1078,175 +1075,9 @@ function openAlloc(mode){
   });
 }
 
-/* ---------- Sou : la mascotte qui se balade ----------
-   Comportements : marcher sur la barre d'onglets, s'asseoir sur l'onglet actif, s'accrocher sous une carte,
-   dormir quand on ne touche à rien, sauter quand on le touche. */
-const Sou=(function(){
-  const el=document.getElementById("sou"); if(!el) return {goTab(){},setOn(){}};
-  const W=36,H=43, reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let on=false, x=40, y=0, mode="walk", tx=0, until=0, face=1, anchor=null, anchorDx=0, hop=null, lastTouch=Date.now(), raf=0;
-  const tabTop=()=>{ const t=document.querySelector(".tabbar"); return t?t.getBoundingClientRect().top:innerHeight; };
-  const floorY=()=>tabTop()-H+3;
-  const setMode=m=>{ mode=m; el.classList.remove("walk","sit","hang","sleep","air"); if(m) el.classList.add(m); };
-  const setFace=f=>{ face=f; el.classList.toggle("face-l",f<0); };
-  function place(){ el.style.transform=`translate(${x}px,${y}px)`; }
-  function hopTo(nx,ny,then){ hop={x0:x,y0:y,x1:nx,y1:ny,t0:performance.now(),d:Math.min(900,420+Math.hypot(nx-x,ny-y)*1.1),then}; setFace(nx>=x?1:-1); setMode("air"); }
-  function activeTabX(){ const t=document.querySelector('.tab[aria-current="page"]'); if(!t) return innerWidth/2-W/2; const r=t.getBoundingClientRect(); return r.left+r.width/2-W/2; }
-  function pickHang(){
-    const top=tabTop(); const c=[...document.querySelectorAll("section:not(.hidden) .card, section:not(.hidden) .note, section:not(.hidden) .stats, section:not(.hidden) .group")]
-      .filter(e=>{ const r=e.getBoundingClientRect(); return r.bottom>90 && r.bottom<top-H-30 && r.width>120; });
-    if(!c.length) return null; const e=c[Math.floor(Math.random()*c.length)]; const r=e.getBoundingClientRect();
-    return {e, dx: 16+Math.random()*(r.width-W-32)};
-  }
-  function next(){
-    const idle=Date.now()-lastTouch, rnd=Math.random(); anchor=null;
-    if(idle>25000 && rnd<.5){ setMode("sleep"); until=performance.now()+10000+Math.random()*8000; y=floorY(); return; }
-    if(rnd<.38){ tx=8+Math.random()*(innerWidth-W-16); setMode("walk"); setFace(tx>x?1:-1); until=performance.now()+12000; return; }
-    if(rnd<.62){ hopTo(activeTabX(),floorY(),()=>{ setMode("sit"); until=performance.now()+4000+Math.random()*4000; }); return; }
-    const h=pickHang();
-    if(h){ const r=h.e.getBoundingClientRect(); hopTo(r.left+h.dx, r.bottom-5, ()=>{ anchor=h.e; anchorDx=h.dx; setMode("hang"); until=performance.now()+4500+Math.random()*4500; }); return; }
-    tx=8+Math.random()*(innerWidth-W-16); setMode("walk"); setFace(tx>x?1:-1); until=performance.now()+12000;
-  }
-  function tick(now){
-    if(!on) return;
-    if(hop){ const k=Math.min(1,(now-hop.t0)/hop.d); const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
-      x=hop.x0+(hop.x1-hop.x0)*e; y=hop.y0+(hop.y1-hop.y0)*e-Math.sin(Math.PI*k)*Math.max(50,Math.abs(hop.y1-hop.y0)*.35);
-      if(k>=1){ const t=hop.then; hop=null; x=hop===null?x:x; t&&t(); } }
-    else if(mode==="walk"){ const sp=.55; if(Math.abs(tx-x)<1){ setMode("sit"); until=now+2500+Math.random()*2500; } else { x+=Math.sign(tx-x)*sp; } y=floorY(); if(now>until) next(); }
-    else if(mode==="hang"){ if(anchor && anchor.isConnected){ const r=anchor.getBoundingClientRect(); x=r.left+anchorDx; y=r.bottom-5;
-        if(r.bottom<60 || r.bottom>tabTop()-H-10 || anchor.closest("section.hidden")){ anchor=null; hopTo(x,floorY(),()=>{ setMode("sit"); until=now+2000; }); } }
-      if(now>until && !hop) hopTo(x,floorY(),()=>next()); }
-    else { if(mode==="sit"||mode==="sleep") y=floorY(); if(now>until) next(); }
-    x=Math.max(2,Math.min(innerWidth-W-2,x));
-    place(); raf=requestAnimationFrame(tick);
-  }
-  function sparks(){ const r=el.getBoundingClientRect(); for(let i=0;i<9;i++){ const s=document.createElement("i"); s.className="sou-spark"; const a=i/9*6.28; s.style.left=(r.left+W/2)+"px"; s.style.top=(r.top+H/2)+"px"; s.style.setProperty("--dx",Math.cos(a)*30+"px"); s.style.setProperty("--dy",Math.sin(a)*30-8+"px"); if(i%3===0) s.style.background="var(--cristal)"; document.body.appendChild(s); setTimeout(()=>s.remove(),750); } }
-  el.addEventListener("click",e=>{ e.stopPropagation(); lastTouch=Date.now(); sparks(); el.classList.remove("spin"); void el.offsetWidth; el.classList.add("spin"); setTimeout(()=>el.classList.remove("spin"),650);
-    if(reduce) return; const nx=Math.max(8,Math.min(innerWidth-W-8,x+(Math.random()<.5?-1:1)*(40+Math.random()*60))); anchor=null; hopTo(nx,floorY(),()=>{ setMode("sit"); until=performance.now()+3000; }); });
-  ["pointerdown","keydown","scroll"].forEach(ev=>addEventListener(ev,()=>{ lastTouch=Date.now(); if(mode==="sleep"){ until=0; } },{passive:true}));
-  return {
-    setOn(v){ on=!!v; el.classList.toggle("hidden",!on); cancelAnimationFrame(raf); if(!on) return;
-      x=Math.min(innerWidth-W-10,activeTabX()); y=floorY(); place();
-      if(reduce){ setMode("sit"); return; } setMode("sit"); until=performance.now()+2500; raf=requestAnimationFrame(tick); },
-    goTab(){ if(!on||reduce){ if(on){ x=activeTabX(); y=floorY(); place(); } return; } lastTouch=Date.now(); anchor=null; hopTo(activeTabX(),floorY(),()=>{ setMode("sit"); until=performance.now()+3500+Math.random()*2500; }); }
-  };
-})();
-/* ---------- Nuage, le dragon des nuages ----------
-   Dessiné au trait (bleu cristal), motifs et cornes dorés, nuages en volutes.
-   Son corps suit la trajectoire de la tête : chaque anneau reprend la position qu'avait la tête un instant plus tôt. */
-const Dragon=(function(){
-  const cv=document.getElementById("dragon"); if(!cv||!cv.getContext) return {setOn(){},fly(){},maybe(){}};
-  const g=cv.getContext("2d"); const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const OR="203,166,94", CR="207,232,245", NO="10,11,13";
-  let on=false, W=0, H=0, dpr=1, flight=null, timer=0, raf=0;
-  function size(){ dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; g.setTransform(dpr,0,0,dpr,0,0); }
-  addEventListener("resize",size); size();
-  const N=60, LAG=0.032;
-  function pos(f,t){ const x=f.x0+f.dir*f.v*t; const y=f.y0+f.A*Math.sin(f.w*t+f.ph)+f.B*Math.sin(2.3*f.w*t+f.ph*1.7); return [x,y]; }
-  function spiral(x,y,r,turns,col,lw){ g.beginPath(); for(let a=0;a<=turns*6.283;a+=.25){ const rr=r*(1-a/(turns*6.283)); const px=x+Math.cos(a)*rr, py=y+Math.sin(a)*rr; a?g.lineTo(px,py):g.moveTo(px,py);} g.strokeStyle=col; g.lineWidth=lw; g.stroke(); }
-  function cloud(x,y,r,ang,t){
-    const puffs=[[0,-.1,1],[-1.05,.3,.72],[1.05,.28,.68],[-1.85,.62,.42],[1.8,.6,.4]];
-    g.save(); g.translate(x,y); g.rotate(ang*.2);
-    // silhouette du nuage : seul le contour extérieur est tracé
-    g.save(); g.beginPath(); puffs.forEach(([px,py,pr])=>{ g.moveTo(px*r+pr*r,py*r); g.arc(px*r,py*r,pr*r,0,6.283); });
-    g.fillStyle=`rgba(${NO},.85)`; g.fill(); g.fillStyle=`rgba(${CR},.2)`; g.fill(); g.restore();
-    puffs.forEach(([px,py,pr],k)=>{ g.beginPath(); g.arc(px*r,py*r,pr*r,Math.PI*1.02,Math.PI*1.98); g.strokeStyle=`rgba(${CR},.9)`; g.lineWidth=1.2; g.stroke(); });
-    g.beginPath(); g.moveTo(-2.3*r,.95*r); g.lineTo(2.25*r,.95*r); g.strokeStyle=`rgba(${CR},.55)`; g.lineWidth=1; g.stroke();
-    spiral(-r*.3,r*.05,r*.42,1.6,`rgba(${CR},.75)`,1); spiral(r*.55,-r*.05,r*.3,1.4,`rgba(${OR},.8)`,1);
-    g.restore();
-  }
-  function head(x,y,ang,s,t,facing){
-    g.save(); g.translate(x,y); g.rotate(ang); if(facing<0) g.scale(1,-1); g.scale(s,s);
-    const ink=`rgba(${CR},.95)`, gold=`rgba(${OR},.95)`;
-    // crinière : volutes vers l'arrière
-    for(let k=0;k<6;k++){ const yy=-8+k*3.2, wv=Math.sin(t*3+k)*2; g.beginPath(); g.moveTo(-4,yy); g.bezierCurveTo(-12,yy-4+wv,-20,yy+3+wv,-26-k*1.5,yy+wv); g.strokeStyle=k%2?ink:`rgba(${CR},.7)`; g.lineWidth=1.1; g.stroke(); spiral(-26-k*1.5,yy+wv+2,2.2,1.3,`rgba(${CR},.8)`,.9); }
-    // cornes
-    g.lineCap="round";
-    g.beginPath(); g.moveTo(-1,-8); g.bezierCurveTo(-6,-16,-14,-22,-24,-21); g.strokeStyle=gold; g.lineWidth=2.2; g.stroke();
-    g.beginPath(); g.moveTo(3,-8); g.bezierCurveTo(0,-17,-6,-25,-14,-27); g.lineWidth=1.8; g.stroke();
-    for(let k=0;k<4;k++){ g.beginPath(); g.arc(-6-k*4.4,-16-k*1.4,1.1,0,6.283); g.fillStyle=`rgba(${NO},.9)`; g.fill(); }
-    // tête et museau
-    g.beginPath(); g.moveTo(-6,-8); g.bezierCurveTo(4,-11,14,-8,22,-4); g.bezierCurveTo(26,-2,26,3,22,4);
-    g.bezierCurveTo(16,6,12,9,4,8); g.bezierCurveTo(-2,8,-7,5,-7,0); g.closePath();
-    g.fillStyle=`rgba(${NO},.92)`; g.fill(); g.strokeStyle=ink; g.lineWidth=1.3; g.stroke();
-    // motifs du front
-    g.beginPath(); g.moveTo(0,-6); g.lineTo(3,-3); g.lineTo(6,-6.5); g.lineTo(9,-3); g.lineTo(12,-5.5); g.strokeStyle=gold; g.lineWidth=.9; g.stroke();
-    // naseau et bouche
-    spiral(22,-1,2.4,1.4,gold,1);
-    g.beginPath(); g.moveTo(23,3.5); g.quadraticCurveTo(14,5,8,3); g.strokeStyle=ink; g.lineWidth=1; g.stroke();
-    // oeil
-    g.beginPath(); g.arc(8,-2.5,3.2,0,6.283); g.fillStyle=`rgba(${OR},.35)`; g.fill(); g.strokeStyle=gold; g.lineWidth=1.1; g.stroke();
-    g.beginPath(); g.arc(8.6,-2.4,1.25,0,6.283); g.fillStyle=`rgb(${CR})`; g.fill();
-    // barbe
-    for(let k=0;k<3;k++){ g.beginPath(); g.moveTo(4+k*4,8); g.quadraticCurveTo(2+k*4,13,-2+k*3,14+Math.sin(t*4+k)); g.strokeStyle=`rgba(${CR},.8)`; g.lineWidth=1; g.stroke(); spiral(-2+k*3,15+Math.sin(t*4+k),1.6,1.2,`rgba(${CR},.7)`,.8); }
-    // moustaches qui flottent
-    for(const sgn of [1,-1]){ g.beginPath(); g.moveTo(20,2*sgn); for(let k=1;k<=14;k++){ const xx=20-k*4.2, yy=2*sgn+sgn*k*1.6+Math.sin(t*5-k*.6)*3; g.lineTo(xx,yy); } g.strokeStyle=`rgba(${CR},.75)`; g.lineWidth=.9; g.stroke(); }
-    g.restore();
-  }
-  function leg(x,y,ang,s,side,t){
-    g.save(); g.translate(x,y); g.rotate(ang+side*1.25); g.scale(s,s);
-    const kick=Math.sin(t*6)*.25;
-    g.beginPath(); g.moveTo(0,0); g.quadraticCurveTo(8,4+kick*8,10,14); g.strokeStyle=`rgba(${CR},.9)`; g.lineWidth=2.4; g.lineCap="round"; g.stroke();
-    for(let k=-1;k<=1;k++){ g.beginPath(); g.moveTo(10,14); g.quadraticCurveTo(10+k*3,18,12+k*4,20); g.strokeStyle=`rgba(${OR},.95)`; g.lineWidth=1.2; g.stroke(); }
-    g.restore();
-  }
-  function draw(f,t){
-    g.clearRect(0,0,W,H);
-    const P=[]; for(let i=0;i<N;i++){ const ti=t-i*f.lag; const a=pos(f,ti), b=pos(f,ti-0.01); P.push({x:a[0],y:a[1],ang:Math.atan2(a[1]-b[1],a[0]-b[0])}); }
-    const R0=f.r;
-    const rad=i=>{ const u=i/(N-1); return R0*(i<4?.75+i*.06:1)*Math.pow(1-u,.55)+1.2; };
-    const L=[],Rt=[]; P.forEach((p,i)=>{ const r=rad(i), nx=-Math.sin(p.ang), ny=Math.cos(p.ang); L.push([p.x+nx*r,p.y+ny*r]); Rt.push([p.x-nx*r,p.y-ny*r]); });
-    // queue en plumet
-    const tp=P[N-1]; for(let k=0;k<5;k++){ g.beginPath(); g.moveTo(tp.x,tp.y); const a=tp.ang+Math.PI+(k-2)*.35+Math.sin(t*3+k)*.2, len=R0*(2.2+k%2); g.quadraticCurveTo(tp.x+Math.cos(a)*len*.6,tp.y+Math.sin(a)*len*.6+5,tp.x+Math.cos(a)*len,tp.y+Math.sin(a)*len); g.strokeStyle=`rgba(${CR},.8)`; g.lineWidth=1.1; g.stroke(); spiral(tp.x+Math.cos(a)*len,tp.y+Math.sin(a)*len,3,1.3,`rgba(${CR},.7)`,.9); }
-    // corps
-    g.beginPath(); L.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); for(let i=N-1;i>=0;i--) g.lineTo(Rt[i][0],Rt[i][1]); g.closePath();
-    g.fillStyle=`rgba(${NO},.9)`; g.fill(); g.fillStyle=`rgba(${CR},.07)`; g.fill();
-    g.strokeStyle=`rgba(${CR},.95)`; g.lineWidth=1.3; g.lineJoin="round"; g.stroke();
-    // motifs : anneaux, chevrons dorés, spirales
-    for(let i=3;i<N-3;i++){
-      const p=P[i], r=rad(i), nx=-Math.sin(p.ang), ny=Math.cos(p.ang);
-      if(i%3===0){ g.beginPath(); g.moveTo(L[i][0],L[i][1]); g.lineTo(Rt[i][0],Rt[i][1]); g.strokeStyle=`rgba(${CR},.55)`; g.lineWidth=.8; g.stroke(); }
-      if(i%6===1 && i+2<N){ const q=P[i+2]; g.beginPath();
-        for(let k=0;k<=4;k++){ const m=k/4, cx=p.x+(q.x-p.x)*m, cy=p.y+(q.y-p.y)*m, off=(k%2?-.55:.55)*r; g[k?"lineTo":"moveTo"](cx+nx*off,cy+ny*off); }
-        g.strokeStyle=`rgba(${OR},.95)`; g.lineWidth=1; g.stroke(); }
-      if(i%6===4 && r>5) spiral(p.x,p.y,r*.38,1.2,`rgba(${OR},.85)`,.9);
-      if(i%2===0){ g.beginPath(); g.arc(p.x-nx*r*.55,p.y-ny*r*.55,r*.32,p.ang,p.ang+Math.PI); g.strokeStyle=`rgba(${CR},.35)`; g.lineWidth=.7; g.stroke(); }
-    }
-    // pattes
-    [[9,1],[11,-1],[30,1],[32,-1]].forEach(([i,side])=>{ const p=P[i]; if(p) leg(p.x,p.y,p.ang,R0/11,side,t+i); });
-    // nuages qui accompagnent le corps
-    [12,30,48].forEach((i,k)=>{ const p=P[i]; if(!p) return; const nx=-Math.sin(p.ang), ny=Math.cos(p.ang), side=k%2?1:-1; cloud(p.x+nx*rad(i)*.9*side, p.y+ny*rad(i)*.9*side, R0*(1.05-k*.12), p.ang, t); });
-    head(P[0].x,P[0].y,P[0].ang,R0/10,t,f.dir);
-  }
-  function step(now){
-    if(!flight){ g.clearRect(0,0,W,H); return; }
-    const t=(now-flight.t0)/1000;
-    draw(flight,t);
-    if(t>flight.dur+N*flight.lag+0.5){ flight=null; g.clearRect(0,0,W,H); schedule(); return; }
-    raf=requestAnimationFrame(step);
-  }
-  function fly(force){
-    if(!on||reduce||flight) return; if(!force && document.querySelector(".scrim")) { schedule(8000); return; }
-    clearTimeout(timer);
-    const dir=Math.random()<.5?1:-1, r=Math.max(17,Math.min(27,W/15.5)), dur=11+Math.random()*3;
-    const len=Math.max(430,W*1.3), v=(W+len+320)/dur;
-    flight={dir,r,dur,lag:len/(N*v),x0:dir>0?-120:W+120,v,y0:H*(.28+Math.random()*.34),A:H*(.045+Math.random()*.04),B:H*.018,w:.9+Math.random()*.35,ph:Math.random()*6.28,t0:performance.now()};
-    raf=requestAnimationFrame(step);
-  }
-  function schedule(ms){ clearTimeout(timer); if(!on||reduce) return; timer=setTimeout(()=>fly(false), ms||(40000+Math.random()*35000)); }
-  return { setOn(v){ on=!!v; if(!on){ clearTimeout(timer); flight=null; cancelAnimationFrame(raf); g.clearRect(0,0,W,H); } else schedule(5000); },
-           fly, maybe(){ if(on && !flight && Math.random()<.25) setTimeout(()=>fly(false),700); } };
-})();
-window.__flyDragon=()=>Dragon.fly(true);
-let dragonOn=null;
-function syncDragon(){ const want=!(state.settings&&state.settings.ui&&state.settings.ui.dragon===false); if(want!==dragonOn){ dragonOn=want; Dragon.setOn(want); } }
-let souStarted=false;
-function syncSou(){ const want=!(state.settings&&state.settings.ui&&state.settings.ui.mascot===false); if(!souStarted||want!==Sou._on){ souStarted=true; Sou._on=want; Sou.setOn(want); } }
-
 /* ---------- Transition entre les pages ---------- */
 const VIEW_ORDER=["home","bil","tx","epa","set"];
 function animateView(prev,next){
-  try{ Sou.goTab(next); if(prev!==next) Dragon.maybe(); }catch(e){}
   const tab=document.querySelector(`.tab[data-go="${next}"]`);
   if(tab){ tab.classList.remove("pop"); void tab.offsetWidth; tab.classList.add("pop"); }
   if(prev===next) return;
@@ -1657,9 +1488,7 @@ $("#catList").addEventListener("click",()=>openPie());
 $("#catList").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openPie(); } });
 $("#newsRefresh").onclick=()=>refreshNews(false);
 $("#addCat").onclick=()=>editCat(null);
-$("#uiBox").addEventListener("click",e=>{ if(e.target.id==="callDragon") Dragon.fly(true); });
-$("#uiBox").addEventListener("change",e=>{ if(e.target.id==="uDragon"){ if(state.demo) exitDemoIfNeeded(); state.settings.ui={...(state.settings.ui||{}),dragon:e.target.checked}; saveSettings(); Dragon.setOn(e.target.checked); if(e.target.checked) Dragon.fly(true); return; }
-  if(e.target.id==="uSou"){ if(state.demo) exitDemoIfNeeded(); state.settings.ui={...(state.settings.ui||{}),mascot:e.target.checked}; saveSettings(); Sou.setOn(e.target.checked); return; } if(e.target.id!=="uName") return; if(state.demo) exitDemoIfNeeded(); state.settings.ui={...(state.settings.ui||{}),name:e.target.value.trim()}; saveSettings(); applyUI(); });
+$("#uiBox").addEventListener("change",e=>{ if(e.target.id!=="uName") return; if(state.demo) exitDemoIfNeeded(); state.settings.ui={...(state.settings.ui||{}),name:e.target.value.trim()}; saveSettings(); applyUI(); });
 $("#prevM").onclick=()=>{ const [y,m]=state.cur.split("-").map(Number); const d=new Date(y,m-2,1); state.cur=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); render(); };
 $("#nextM").onclick=()=>{ const [y,m]=state.cur.split("-").map(Number); const d=new Date(y,m,1); state.cur=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); render(); };
 $("#q").addEventListener("input",e=>{ state.q=e.target.value; renderTx(); });
