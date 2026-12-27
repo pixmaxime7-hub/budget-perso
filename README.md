@@ -23,10 +23,11 @@ Ouvre l'adresse dans **Safari**, touche Partager, puis « Sur l'écran d'accueil
 
 ## Mettre à jour l'application
 
-Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw.js` (`budget-perso-v7` en `budget-perso-v8`, etc.). La nouvelle version s'affiche à l'ouverture suivante, avec du réseau.
+Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw.js` (`budget-perso-v8` en `budget-perso-v9`, etc.). La nouvelle version s'affiche à l'ouverture suivante, avec du réseau.
 
 ## Sécurité
 
+- Face ID (facultatif, Réglages) : une clé d'accès de l'appareil (WebAuthn, extension PRF) chiffre la clé des données. À réactiver après un changement de PIN, une restauration ou sur un nouvel appareil.
 - Le code PIN n'est jamais enregistré. S'il est oublié, les données ne peuvent pas être récupérées : fais des sauvegardes (Réglages, Mes données). Elles restent chiffrées avec le PIN du moment.
 - L'app se verrouille d'elle-même après 3 minutes en arrière-plan.
 - Le risque principal est la prise de contrôle du compte GitHub (quelqu'un pourrait modifier le code de l'app). La double authentification sur GitHub est indispensable.

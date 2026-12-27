@@ -84,7 +84,7 @@ const DEFAULT_ACCOUNTS = [
 /* ---------- Outils ---------- */
 const $ = s=>document.querySelector(s);
 const esc = s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const eur = (v,dec)=>{const n=Math.abs(v)<0.005?0:v; return n.toLocaleString("fr-FR",{style:"currency",currency:"EUR",minimumFractionDigits:dec?2:0,maximumFractionDigits:dec?2:0});};
+const eur = (v,dec)=>{const n=Math.abs(v)<0.005?0:v; return n.toLocaleString("fr-FR",{style:"currency",currency:"EUR",minimumFractionDigits:dec===0?0:2,maximumFractionDigits:dec===0?0:2});};
 const norm = s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
 const ym = d=>d.slice(0,7);
 const todayISO = ()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
@@ -140,6 +140,62 @@ const Sec={
     this.key=key; this.salt=salt; this.iter=rec.iter||310000; return JSON.parse(new TextDecoder().decode(pt)); },
   async create(pin){ this.salt=crypto.getRandomValues(new Uint8Array(16)); this.iter=310000; this.key=await this.derive(pin,this.salt,this.iter); }
 };
+/* Face ID / Touch ID : clé d'accès (WebAuthn) avec l'extension PRF.
+   Le téléphone fournit un secret seulement après Face ID ; ce secret déchiffre la clé des données.
+   Ni le PIN, ni la clé en clair ne sont enregistrés. */
+const FID_KEY="budget-perso-faceid";
+const Fid={
+  ctl:null, pend:null,
+  rec(){ try{ const f=JSON.parse(localStorage.getItem(FID_KEY)||"null"), r=Sec.rec(); return f&&r&&f.ds===r.salt?f:null; }catch(e){ return null; } },
+  clear(){ try{ localStorage.removeItem(FID_KEY); }catch(e){} },
+  async can(){ try{ return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }catch(e){ return false; } },
+  async wrapKey(secret,salt){ const k=await crypto.subtle.importKey("raw",secret,"HKDF",false,["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt,info:new TextEncoder().encode("budget-perso-faceid")},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]); },
+  async ask(id,salt){ if(this.ctl) this.ctl.abort(); const ctl=this.ctl=new AbortController();
+    try{ const c=await navigator.credentials.get({signal:ctl.signal,publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:"public-key",id,transports:["internal"]}],userVerification:"required",timeout:60000,extensions:{prf:{eval:{first:salt}}}}});
+      const p=c.getClientExtensionResults().prf; return p&&p.results&&p.results.first||null; }
+    finally{ if(this.ctl===ctl) this.ctl=null; } },
+  /* 1. vérifie le PIN et garde la clé brute en mémoire, 2. crée la clé d'accès, 3. chiffre la clé avec son secret */
+  async bits(pin){ const rec=Sec.rec(), salt=Sec.ub64(rec.salt), iter=rec.iter||310000;
+    const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
+    const raw=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:iter,hash:"SHA-256"},base,256);
+    const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+    await crypto.subtle.decrypt({name:"AES-GCM",iv:Sec.ub64(rec.iv)},key,Sec.ub64(rec.ct)); return {raw,ds:rec.salt}; },
+  async create(){ const salt=crypto.getRandomValues(new Uint8Array(32));
+    const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:"Budget perso"},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:"Budget perso",displayName:"Budget perso"},
+      pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",residentKey:"required",userVerification:"required"},timeout:60000,extensions:{prf:{eval:{first:salt}}}}});
+    const p=c.getClientExtensionResults().prf; if(!p||(!p.enabled&&!p.results)) throw new Error("prf");
+    return {id:new Uint8Array(c.rawId),salt,secret:p.results&&p.results.first||null}; },
+  async finish(b,cr,secret){ const iv=crypto.getRandomValues(new Uint8Array(12)), k=await this.wrapKey(secret,cr.salt);
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,b.raw));
+    localStorage.setItem(FID_KEY,JSON.stringify({v:1,id:Sec.b64(cr.id),salt:Sec.b64(cr.salt),iv:Sec.b64(iv),ct:Sec.b64(ct),ds:b.ds})); },
+  async open(){ const f=this.rec(); if(!f) throw new Error("absent"); const salt=Sec.ub64(f.salt), secret=await this.ask(Sec.ub64(f.id),salt); if(!secret) throw new Error("prf");
+    const raw=await crypto.subtle.decrypt({name:"AES-GCM",iv:Sec.ub64(f.iv)},await this.wrapKey(secret,salt),Sec.ub64(f.ct));
+    const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"]), rec=Sec.rec();
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:Sec.ub64(rec.iv)},key,Sec.ub64(rec.ct));
+    Sec.key=key; Sec.salt=Sec.ub64(rec.salt); Sec.iter=rec.iter||310000; return JSON.parse(new TextDecoder().decode(pt)); },
+  render(){ const el=$("#fidBox"); if(!el) return; const on=!!this.rec();
+    el.innerHTML=`<div class="set-item"><span><b>Face ID</b><br><span class="small muted">${on?"Activé. Ton code PIN marche toujours en secours.":"Ouvre l'app sans taper ton code PIN."}</span></span><button class="btn sm quiet" id="fidBtn" type="button">${on?"Désactiver":"Activer"}</button></div>`;
+    $("#fidBtn").onclick=()=>{ if(on){ this.clear(); this.render(); toast("Face ID désactivé"); } else this.setup(); }; },
+  async setup(){ if(!await this.can()){ toast("Face ID n'est pas disponible sur cet appareil ou ce navigateur"); return; }
+    let b=null, cr=null;
+    openSheet(`<h2>Activer Face ID</h2><p class="small muted" id="fidMsg" style="margin-top:10px">Entre ton code PIN une dernière fois. Ton téléphone te proposera ensuite d'enregistrer une clé d'accès « Budget perso » : accepte.</p>
+      <div class="field"><input id="fidPin" type="password" inputmode="numeric" maxlength="8" placeholder="Code PIN" aria-label="Code PIN" autocomplete="off"></div><p class="small" id="fidErr" role="alert" style="color:var(--or)"></p>
+      <div class="field"><button class="btn block" id="fidGo">Continuer</button><button class="btn quiet block" id="fidNo" style="margin-top:8px">Annuler</button></div>`,()=>{
+      $("#fidNo").onclick=closeSheet;
+      $("#fidGo").onclick=async()=>{ const go=$("#fidGo"), err=$("#fidErr"); err.textContent=""; go.disabled=true;
+        try{
+          if(!b){ try{ b=await this.bits($("#fidPin").value.trim()); }catch(_){ err.textContent="Code incorrect."; return; } }
+          let secret=null;
+          if(!cr){ cr=await this.create(); secret=cr.secret; }
+          else secret=await this.ask(cr.id,cr.salt);
+          if(!secret){ if(!go.isConnected) return; $("#fidPin").parentNode.classList.add("hidden"); $("#fidMsg").textContent="Clé enregistrée. Il reste une vérification Face ID pour terminer."; go.textContent="Terminer avec Face ID"; return; }
+          if(!go.isConnected) return;
+          await this.finish(b,cr,secret); closeSheet(); this.render(); toast("Face ID activé");
+        }catch(e){ err.textContent=e&&e.message==="prf"?"Ton téléphone ne permet pas de protéger les données avec Face ID ici. Il faut iOS 18 ou plus récent, avec l'app Mots de passe d'Apple.":"Face ID annulé ou refusé. Tu peux réessayer."; }
+        finally{ go.disabled=false; } };
+    }); }
+};
 const store = {
   mode:"local", timers:{}, dirty:{},
   async init(){ setSync("Verrouillé", false); Lock.show(); },
@@ -166,11 +222,17 @@ const Lock={
     $("#lock").classList.remove("hidden"); $("#pin1").value=""; $("#pin2").value=""; $("#lockErr").textContent="";
     $("#pin2").classList.toggle("hidden",this.mode!=="create");
     $("#lockForgot").classList.toggle("hidden",this.mode!=="open");
-    $("#lockMsg").textContent = this.mode==="create" ? "Choisis un code PIN de 4 à 8 chiffres. Il chiffre tes données sur ce téléphone : sans lui, personne ne peut les lire. Ne l'oublie pas, il ne peut pas être récupéré." : "Entre ton code PIN.";
+    const fid=this.mode==="open"&&!!Fid.rec(); $("#lockFid").classList.toggle("hidden",!fid);
+    $("#lockMsg").textContent = this.mode==="create" ? "Choisis un code PIN de 4 à 8 chiffres. Il chiffre tes données sur ce téléphone : sans lui, personne ne peut les lire. Ne l'oublie pas, il ne peut pas être récupéré." : fid?"Ouvre avec Face ID ou ton code PIN.":"Entre ton code PIN.";
     $("#lockGo").textContent = this.mode==="create" ? "Créer mon code" : "Déverrouiller";
     $("#pin1").placeholder = this.mode==="create" ? "Nouveau code" : "Code PIN";
-    setTimeout(()=>$("#pin1").focus(),100);
+    if(!fid){ setTimeout(()=>$("#pin1").focus(),100); return; }
+    let skip=false; try{ skip=sessionStorage.getItem("bp-nofid")==="1"; sessionStorage.removeItem("bp-nofid"); }catch(e){}
+    if(!skip && !document.hidden) this.face(true);
   },
+  async face(auto){ const err=$("#lockErr"); err.textContent="";
+    try{ const data=await Fid.open(); if($("#lock").classList.contains("hidden")||Sec.opened) return; Sec.opened=true; this.fails=0; this.hide(); store.afterUnlock(data); }
+    catch(e){ if(!auto && !(e&&e.name==="AbortError")) err.textContent="Face ID n'a pas abouti. Réessaie ou entre ton code PIN."; } },
   hide(){ $("#lock").classList.add("hidden"); },
   async submit(){
     const p1=$("#pin1").value.trim(), err=$("#lockErr");
@@ -182,12 +244,12 @@ const Lock={
         if($("#pin2").value.trim()!==p1){ err.textContent="Les deux codes ne sont pas identiques."; return; }
         const keep = this.mode==="change" ? {settings:state.settings, months:state.months} : null;
         await Sec.create(p1);
-        if(keep){ await Sec.save(keep); this.hide(); toast("Code PIN modifié"); return; }
+        if(keep){ const had=!!Fid.rec(); await Sec.save(keep); this.hide(); if(had) Fid.clear(); Fid.render(); toast(had?"Code PIN modifié. Réactive Face ID juste ici.":"Code PIN modifié"); return; }
         await Sec.save({settings:null, months:{}});
         this.hide(); store.afterUnlock(null);
       } else {
         const data=await Sec.open(p1, Sec.rec());
-        this.fails=0; this.hide(); store.afterUnlock(data);
+        if(Fid.ctl) Fid.ctl.abort(); if(Sec.opened) return; Sec.opened=true; this.fails=0; this.hide(); store.afterUnlock(data);
       }
     }catch(e){
       this.fails++; const wait=this.fails>=5?Math.min(300,15*Math.pow(2,this.fails-5)):0; this.until=Date.now()+wait*1000;
@@ -195,17 +257,18 @@ const Lock={
       $("#pin1").value=""; $("#pin1").focus();
     }finally{ $("#lockGo").disabled=false; }
   },
-  change(){ this.mode="change"; $("#lock").classList.remove("hidden"); $("#pin1").value=""; $("#pin2").value=""; $("#pin2").classList.remove("hidden"); $("#lockForgot").classList.add("hidden");
+  change(){ this.mode="change"; $("#lockFid").classList.add("hidden"); $("#lock").classList.remove("hidden"); $("#pin1").value=""; $("#pin2").value=""; $("#pin2").classList.remove("hidden"); $("#lockForgot").classList.add("hidden");
     $("#lockMsg").textContent="Choisis ton nouveau code PIN, puis confirme-le."; $("#lockGo").textContent="Changer mon code"; $("#lockErr").textContent=""; $("#pin1").placeholder="Nouveau code";
     if(!document.getElementById("lockCancel")){ const b=document.createElement("button"); b.type="button"; b.id="lockCancel"; b.className="forgot"; b.textContent="Annuler"; b.onclick=()=>{ this.hide(); }; $("#lockForm").after(b); }
     setTimeout(()=>$("#pin1").focus(),100); },
   forgot(){
     openSheet(`<h2>Code oublié</h2><p class="small muted" style="margin-top:10px">Ton code PIN ne peut pas être récupéré : il sert de clé de chiffrement. La seule solution est d'effacer les données de cet appareil et de repartir de zéro, ou de restaurer une sauvegarde (il te faudra le code utilisé au moment de cette sauvegarde).</p>
       <div class="field"><button class="btn danger block" id="forgotWipe">Effacer et repartir de zéro</button><button class="btn quiet block" id="forgotNo" style="margin-top:8px">Annuler</button></div>`,()=>{
-      $("#forgotNo").onclick=closeSheet; $("#forgotWipe").onclick=()=>{ try{ localStorage.removeItem(SEC_KEY); }catch(e){} location.reload(); }; });
+      $("#forgotNo").onclick=closeSheet; $("#forgotWipe").onclick=()=>{ try{ localStorage.removeItem(SEC_KEY); }catch(e){} Fid.clear(); location.reload(); }; });
   }
 };
 document.getElementById("lockForm").addEventListener("submit",e=>{ e.preventDefault(); const lc=document.getElementById("lockCancel"); if(lc && Lock.mode!=="change") lc.remove(); Lock.submit(); });
+document.getElementById("lockFid").addEventListener("click",()=>Lock.face(false));
 document.getElementById("lockForgot").addEventListener("click",()=>Lock.forgot());
 /* Verrouillage automatique après 3 minutes en arrière-plan */
 let hiddenAt=0;
@@ -339,6 +402,8 @@ function opening(m){
   for(const g of b.gone||[]){ const p=String(g.bk||"").split("|"); if(p[1]&&p[1].slice(0,7)>=m) v-=parseFloat(p[2])||0; }
   return Math.round(v*100)/100;
 }
+/* montant choisi par toi (budget, plafond) : sans « ,00 » quand il est rond */
+const eurB=v=>eur(v,Number.isInteger(v)?0:2);
 const sgn=(v,d)=>(v>0.004?"+":"")+eur(v,d);
 function renderFlow(){
   const m=state.cur, F=flow(m), isCur=m===todayISO().slice(0,7), [y,mo]=m.split("-").map(Number), dim=new Date(y,mo,0).getDate(), op=opening(m);
@@ -420,7 +485,7 @@ function renderHome(){
   const [y,mo]=state.cur.split("-").map(Number);
   const dim=new Date(y,mo,0).getDate(); const daysLeft=isCur? dim-new Date().getDate()+1 : 0;
   renderFlow();
-  if(S.budDep>0){ const reste=S.budDep-S.dep; $("#budLine").textContent = reste<0?`Budget dépassé de ${eur(-reste)}`:isCur?`Il te reste ${eur(reste)}, soit ${eur(reste/Math.max(1,daysLeft))} par jour`:`${eur(reste)} non dépensés sur ${eur(S.budDep)}`; }
+  if(S.budDep>0){ const reste=S.budDep-S.dep; $("#budLine").textContent = reste<0?`Budget dépassé de ${eur(-reste)}`:isCur?`Il te reste ${eur(reste)}, soit ${eur(reste/Math.max(1,daysLeft))} par jour`:`${eur(reste)} non dépensés sur ${eurB(S.budDep)}`; }
   drawPace(isCur,dim);
   const nTodo=(state.months[state.cur]||[]).filter(t=>!t.c||(isEpa(t)&&t.to===undefined)).length;
   $("#todoChip").innerHTML = nTodo? `<button class="chip warn" data-go="tx" data-filter="__todo">${nTodo} à classer</button>` : "";
@@ -431,7 +496,7 @@ function renderHome(){
   const top=rows.filter(r=>r.spent>0.004).slice(0,6), shown=state.allCats||!top.length?rows:top, more=rows.length-top.length;
   $("#catList").innerHTML = rows.length? `<div class="cases">${shown.map((r,i)=>{
     const over=r.b>0&&r.spent>r.b+0.004, pct=r.b>0?Math.min(100,r.spent/r.b*100):(S.dep>0?r.spent/S.dep*100:0);
-    const big=eur(r.spent), sub=r.b>0?(over?`${eur(r.spent-r.b)} de trop`:`sur ${eur(r.b)} prévus`):`${Math.round(pct)} % des dépenses`;
+    const big=eur(r.spent), sub=r.b>0?(over?`${eur(r.spent-r.b)} de trop`:`sur ${eurB(r.b)} prévus`):`${Math.round(pct)} % des dépenses`;
     return `<button class="ink case" style="--i:${i}" data-go="tx" data-filter="${esc(r.c.id)}"><span class="n">${esc(r.c.n)}</span><span class="v shine">${big}</span><span class="s ${over?"over":""}">${sub}</span><span class="bar"><span style="width:${pct}%"></span></span></button>`;
   }).join("")}</div>${top.length&&more>0?`<button class="linkbtn" id="moreCats" style="display:block;margin:8px auto 0;min-height:44px">${state.allCats?"Voir moins":more>1?`Voir les ${more} autres`:"Voir la dernière"}</button>`:""}` : `<div class="empty card">Aucune dépense ce mois-ci.<br>Touche + pour en ajouter une, ou synchronise ta banque.</div>`;
   $("#pieOpen").classList.toggle("hidden",!(S.dep>0));
@@ -514,7 +579,7 @@ function renderEpa(){
   const acc=state.settings.accounts||[]; const tot=acc.reduce((s,a)=>s+accValue(a),0);
   $("#patVal").textContent=eur(tot);
   const snaps=state.settings.snaps||{}; const keys=Object.keys(snaps).sort().slice(-12);
-  if(keys.length>=2){ const first=snaps[keys[0]]; const diff=tot-first; $("#patSub").textContent=`${diff>=0?"+":""}${eur(diff)} depuis ${FR_MONTHS[+keys[0].slice(5)-1]} ${keys[0].slice(0,4)}`; }
+  if(keys.length>=2){ const first=snaps[keys[0]]; const diff=tot-first; $("#patSub").textContent=`${diff>=0?"+":""}${eur(diff,Number.isInteger(first)?0:2)} depuis ${FR_MONTHS[+keys[0].slice(5)-1]} ${keys[0].slice(0,4)}`; }
   else $("#patSub").textContent="Tous tes comptes réunis. La courbe apparaît dès le deuxième mois.";
   drawSpark(keys.map(k=>snaps[k]));
   const accRow=a=>{
@@ -524,7 +589,7 @@ function renderEpa(){
     if(H.length) bits.push(`${H.length} ligne${H.length>1?"s":""}`);
     let sub=bits.join(", ");
     if(H.length && pf.cost>0) sub+=` <span class="${pf.pv>=0?"up":"down"}">${pf.pv>=0?"+":""}${eur(pf.pv)} (${pf.pv>=0?"+":""}${(pf.pv/pf.cost*100).toFixed(1).replace(".",",")} %)</span>`;
-    else if(cap) sub+=(sub?", ":"")+`reste ${eur(Math.max(0,cap-v))} avant le plafond`;
+    else if(cap) sub+=(sub?", ":"")+`reste ${eurB(Math.max(0,cap-v))} avant le plafond`;
     else if(!sub) sub="Sans plafond";
     const mv=(allMoves()[a.id]||[]).filter(x=>x.d.slice(0,7)===todayISO().slice(0,7)).reduce((q,x)=>q+x.a,0); if(Math.abs(mv)>0.004) sub=`<b style="color:var(--or)">${sgn(mv)} ce mois-ci</b><br>`+sub;
     return `<button class="acc" data-acc="${esc(a.id)}">${brokerIcon(a)}<span class="n">${esc(a.n)}</span><span class="b">${eur(v)}</span>
@@ -844,7 +909,7 @@ function _oldEditAcc(a){
     };
   });
 }
-function snap(){ const tot=(state.settings.accounts||[]).reduce((s,a)=>s+accValue(a),0); state.settings.snaps=state.settings.snaps||{}; state.settings.snaps[todayISO().slice(0,7)]=Math.round(tot); }
+function snap(){ const tot=(state.settings.accounts||[]).reduce((s,a)=>s+accValue(a),0); state.settings.snaps=state.settings.snaps||{}; state.settings.snaps[todayISO().slice(0,7)]=Math.round(tot*100)/100; }
 
 /* ---------- Cours automatiques (connecteur Alpha Vantage) ----------
    Clé gratuite : 1 requête par seconde, 25 par jour. On espace les appels et on compte. */
@@ -1053,7 +1118,7 @@ function renderBilan(){
     svg+=`<text x="${gx(i)}" y="${H-6}" text-anchor="middle"${p.m===todayISO().slice(0,7)?' style="fill:var(--or)"':""}>${MON_S[+p.m.slice(5)-1]}</text>`; });
   const avg=colTot.reduce((a,b)=>a+b,0)/nm;
   if(avg>0) svg+=`<line class="avg" x1="${padL}" x2="${W-4}" y1="${y(avg)}" y2="${y(avg)}"/><text x="${W-4}" y="${y(avg)-4}" text-anchor="end" style="fill:var(--cristal)">moy. ${eur(avg)}</text>`;
-  if(budTot>0) svg+=`<line class="budget" x1="${padL}" x2="${W-4}" y1="${y(budTot)}" y2="${y(budTot)}"/><text x="${padL+2}" y="${y(budTot)-4}" style="fill:var(--or)">budget ${eur(budTot)}</text>`;
+  if(budTot>0) svg+=`<line class="budget" x1="${padL}" x2="${W-4}" y1="${y(budTot)}" y2="${y(budTot)}"/><text x="${padL+2}" y="${y(budTot)-4}" style="fill:var(--or)">budget ${eurB(budTot)}</text>`;
   $("#bilChart").innerHTML=svg;
   // détail du mois touché
   if(B.sel!=null && per[B.sel]){ const p=per[B.sel]; const parts=shown.map(sr=>[sr.n,val(p,sr.k)]).filter(x=>x[1]>0);
@@ -1612,13 +1677,14 @@ $("#jsonIn").addEventListener("change",async e=>{ const f=e.target.files[0]; e.t
     <div class="field"><button class="btn block" id="rGo">Restaurer</button><button class="btn quiet block" id="rNo" style="margin-top:8px">Annuler</button></div>`,()=>{
     $("#rNo").onclick=closeSheet;
     $("#rGo").onclick=async()=>{ try{ const data=await Sec.open($("#rPin").value.trim(), o); localStorage.setItem(SEC_KEY, JSON.stringify({v:1,kdf:o.kdf,iter:o.iter,salt:o.salt,iv:o.iv,ct:o.ct}));
-        closeSheet(); state.demo=false; store.afterUnlock(data); toast("Sauvegarde restaurée. Ton code PIN est maintenant celui de la sauvegarde."); }
+        closeSheet(); if(!Fid.rec()) Fid.clear(); state.demo=false; store.afterUnlock(data); Fid.render(); toast("Sauvegarde restaurée. Ton code PIN est maintenant celui de la sauvegarde."); }
       catch(_){ $("#rErr").textContent="Code incorrect pour cette sauvegarde."; } };
   }); });
 $("#budList").addEventListener("change",e=>{ const i=e.target.closest("[data-bud]"); if(!i) return; if(state.demo) exitDemoIfNeeded(); const v=parseFloat(String(i.value).replace(/\s/g,"").replace(",",".")); if(isNaN(v)||v<=0) delete state.settings.budgets[i.dataset.bud]; else state.settings.budgets[i.dataset.bud]=v; saveSettings(); renderSet(); });
 $("#expCsv").onclick=exportCSV;
 $("#pinChange").onclick=()=>Lock.change();
-$("#lockNow").onclick=()=>location.reload();
+$("#lockNow").onclick=()=>{ try{ sessionStorage.setItem("bp-nofid","1"); }catch(e){} location.reload(); };
+Fid.render();
 $("#avKey").addEventListener("change",e=>{ if(state.demo) exitDemoIfNeeded(); state.settings.avKey=e.target.value.trim(); saveSettings(); syncAv(); renderSet(); toast(state.settings.avKey?"Clé Alpha Vantage enregistrée":"Clé retirée"); }); $("#expJson").onclick=exportJSON;
 $("#wipe").onclick=()=>openSheet(`<h2>Tout effacer ?</h2><p class="small muted">Toutes tes opérations, budgets, comptes et règles seront supprimés. Fais une sauvegarde avant si tu veux les garder.</p><div class="field"><button class="btn danger block" id="okWipe">Oui, tout effacer</button><button class="btn quiet block" id="noWipe" style="margin-top:8px">Annuler</button></div>`,()=>{
   $("#noWipe").onclick=closeSheet;

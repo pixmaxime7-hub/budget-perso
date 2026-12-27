@@ -476,6 +476,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
       <div class="err" id="lockErr" role="alert"></div>
       <button class="btn" type="submit" id="lockGo">Déverrouiller</button>
     </form>
+    <button class="btn quiet hidden" id="lockFid" type="button">Utiliser Face ID</button>
     <button class="forgot hidden" id="lockForgot" type="button">Code oublié</button>
   </div>
 </div>
@@ -604,6 +605,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
       <div class="head"><h2 class="shine">Sécurité et cours de bourse</h2></div>
       <div class="card stack" id="secBox">
         <p class="small muted" style="margin:0">Tes données sont chiffrées sur ce téléphone avec ton code PIN. Si tu relies ta banque, tes opérations passent par ton serveur privé, qui ne les enregistre pas.</p>
+        <div id="fidBox"></div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm quiet" id="pinChange" type="button">Changer mon code PIN</button><button class="btn sm quiet" id="lockNow" type="button">Verrouiller maintenant</button></div>
         <div class="field"><label for="avKey">Clé Alpha Vantage (cours automatiques)</label><input id="avKey" type="password" autocomplete="off" placeholder="Colle ta clé gratuite ici"><span class="small muted">Gratuite sur alphavantage.co, rubrique « Get your free API key ». Elle reste chiffrée sur ce téléphone.</span></div>
       </div>
