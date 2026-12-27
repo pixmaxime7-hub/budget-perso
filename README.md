@@ -23,7 +23,7 @@ Ouvre l'adresse dans **Safari**, touche Partager, puis « Sur l'écran d'accueil
 
 ## Mettre à jour l'application
 
-Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw.js` (`budget-perso-v4` en `budget-perso-v5`, etc.). La nouvelle version s'affiche à l'ouverture suivante, avec du réseau.
+Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw.js` (`budget-perso-v5` en `budget-perso-v6`, etc.). La nouvelle version s'affiche à l'ouverture suivante, avec du réseau.
 
 ## Sécurité
 
@@ -34,4 +34,4 @@ Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw
 
 ## Licences
 
-pdf.js (Apache 2.0), polices Unbounded et Figtree (SIL Open Font License) : voir les fichiers LICENSE dans `vendor/` et `fonts/`.
+pdf.js (Apache 2.0), polices Bricolage Grotesque et Figtree (SIL Open Font License) : voir les fichiers LICENSE dans `vendor/` et `fonts/`.

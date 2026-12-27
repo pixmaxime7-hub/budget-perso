@@ -1,11 +1,11 @@
 /* Service worker : l'app fonctionne hors connexion.
    Les fichiers de l'app sont servis depuis le cache, et mis à jour en arrière-plan quand le réseau est là.
    Les appels à Alpha Vantage et au serveur bancaire ne sont jamais mis en cache. */
-const CACHE = "budget-perso-v4";
+const CACHE = "budget-perso-v5";
 const FILES = [
   "./", "index.html", "app.js", "retour.html", "retour.js", "confidentialite.html", "conditions.html", "pages.css", "manifest.webmanifest",
   "vendor/pdf.min.js", "vendor/pdf.worker.min.js",
-  "fonts/unbounded-latin-400-normal.woff2", "fonts/unbounded-latin-500-normal.woff2",
+  "fonts/bricolage-grotesque-latin-500-normal.woff2", "fonts/bricolage-grotesque-latin-700-normal.woff2", "fonts/bricolage-grotesque-latin-800-normal.woff2",
   "fonts/figtree-latin-400-normal.woff2", "fonts/figtree-latin-500-normal.woff2",
   "fonts/figtree-latin-600-normal.woff2", "fonts/figtree-latin-700-normal.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
