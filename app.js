@@ -226,7 +226,7 @@ const Lock={
     $("#lockMsg").textContent = this.mode==="create" ? "Choisis un code PIN de 4 à 8 chiffres. Il chiffre tes données sur ce téléphone : sans lui, personne ne peut les lire. Ne l'oublie pas, il ne peut pas être récupéré." : fid?"Ouvre avec Face ID ou ton code PIN.":"Entre ton code PIN.";
     $("#lockGo").textContent = this.mode==="create" ? "Créer mon code" : "Déverrouiller";
     $("#pin1").placeholder = this.mode==="create" ? "Nouveau code" : "Code PIN";
-    if(!fid){ setTimeout(()=>$("#pin1").focus(),100); return; }
+    if(!fid){ setTimeout(()=>{ if(document.activeElement!==$("#pin2")) $("#pin1").focus(); },100); return; }
     let skip=false; try{ skip=sessionStorage.getItem("bp-nofid")==="1"; sessionStorage.removeItem("bp-nofid"); }catch(e){}
     if(!skip && !document.hidden) this.face(true);
   },
@@ -260,7 +260,7 @@ const Lock={
   change(){ this.mode="change"; $("#lockFid").classList.add("hidden"); $("#lock").classList.remove("hidden"); $("#pin1").value=""; $("#pin2").value=""; $("#pin2").classList.remove("hidden"); $("#lockForgot").classList.add("hidden");
     $("#lockMsg").textContent="Choisis ton nouveau code PIN, puis confirme-le."; $("#lockGo").textContent="Changer mon code"; $("#lockErr").textContent=""; $("#pin1").placeholder="Nouveau code";
     if(!document.getElementById("lockCancel")){ const b=document.createElement("button"); b.type="button"; b.id="lockCancel"; b.className="forgot"; b.textContent="Annuler"; b.onclick=()=>{ this.hide(); }; $("#lockForm").after(b); }
-    setTimeout(()=>$("#pin1").focus(),100); },
+    setTimeout(()=>{ if(document.activeElement!==$("#pin2")) $("#pin1").focus(); },100); },
   forgot(){
     openSheet(`<h2>Code oublié</h2><p class="small muted" style="margin-top:10px">Ton code PIN ne peut pas être récupéré : il sert de clé de chiffrement. La seule solution est d'effacer les données de cet appareil et de repartir de zéro, ou de restaurer une sauvegarde (il te faudra le code utilisé au moment de cette sauvegarde).</p>
       <div class="field"><button class="btn danger block" id="forgotWipe">Effacer et repartir de zéro</button><button class="btn quiet block" id="forgotNo" style="margin-top:8px">Annuler</button></div>`,()=>{
@@ -268,6 +268,9 @@ const Lock={
   }
 };
 document.getElementById("lockForm").addEventListener("submit",e=>{ e.preventDefault(); const lc=document.getElementById("lockCancel"); if(lc && Lock.mode!=="change") lc.remove(); Lock.submit(); });
+/* Page gardée en mémoire par le téléphone, plus ancienne que ce fichier : on ajoute ce qui lui manque */
+if(!$("#lockFid")){ const b=document.createElement("button"); b.type="button"; b.id="lockFid"; b.className="btn quiet hidden"; b.textContent="Utiliser Face ID"; $("#lockForgot").before(b); }
+if(!$("#fidBox")){ const d=document.createElement("div"); d.id="fidBox"; $("#pinChange").parentNode.before(d); }
 document.getElementById("lockFid").addEventListener("click",()=>Lock.face(false));
 document.getElementById("lockForgot").addEventListener("click",()=>Lock.forgot());
 /* Verrouillage automatique après 3 minutes en arrière-plan */
