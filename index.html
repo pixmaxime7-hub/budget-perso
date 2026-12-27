@@ -379,6 +379,18 @@ h2{font-size:25px;line-height:1.1;letter-spacing:-.018em;word-spacing:.06em}
 .pace svg{display:block;width:100%;height:104px;margin:8px 0 6px;overflow:visible}
 .pace .mt{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
 
+/* Flux du mois */
+.pace #curveV{font-family:var(--num);font-size:22px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.flowbox{padding:4px 18px 8px}
+.fl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;width:100%;padding:13px 0 12px;background:none;border:0;border-top:1px solid var(--line);text-align:left;align-items:baseline}
+.fl:first-child{border-top:0}
+.fl .fn{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl .fv{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:-.025em}
+.fl .ft{grid-column:1/-1;position:relative;height:6px;border-radius:3px;background:var(--surface)}
+.fl .ft i{position:absolute;top:0;bottom:0;border-radius:3px;background:#8B909C}
+.fl .ft .in{background:var(--cristal)} .fl .ft .out{background:var(--or)} .fl .ft .sav{background:#8C7340}
+.fl.last .fn{font-weight:700} .fl.last .fv{font-size:25px;color:var(--or)} .fl.last .ft i{background:#fff}
+
 /* Cases */
 .cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .case{min-height:118px;padding:14px 15px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:8px;width:100%}
@@ -490,20 +502,15 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
   <!-- ACCUEIL -->
   <section id="v-home">
     <div class="headline"><h1 class="shine"><span id="resteLabel">Il te reste</span><br><span id="resteVal">0 €</span></h1><p id="resteSub"></p></div>
-    <div class="ink pace hidden" id="pace"><div class="nl"><span>Ton mois</span><span id="paceState"></span></div><svg id="paceSvg" viewBox="0 0 320 104" preserveAspectRatio="none" role="img"></svg><div class="mt"><span>1er</span><span>En pointillé, le rythme prévu</span><span id="paceEnd"></span></div></div>
-    <div class="section" style="margin-top:22px">
-      <div class="head"><h2 class="shine">Tes postes</h2><span id="todoChip"></span></div>
+    <div class="ink pace" id="accCurve"><div class="nl"><span id="curveT"></span><span id="curveV"></span></div><svg id="curveS" viewBox="0 0 320 110" preserveAspectRatio="none" role="img"></svg><div class="mt"><span>1er</span><span id="curveE"></span></div></div>
+    <div class="ink flowbox" id="flowRows"></div>
+    <p class="small muted hidden" id="flowNote" style="margin:10px 4px 0"></p>
+    <div class="section">
+      <div class="head"><h2 class="shine">Où part l'argent</h2><span id="todoChip"></span></div>
       <div id="catList"></div>
       <button class="btn quiet block more" id="pieOpen" style="background:var(--surface);border-color:transparent">Voir la répartition</button>
     </div>
-    <div class="section"><div class="head"><h2 class="shine">Le mois en bref</h2></div>
-    <div class="stats">
-      <div class="stat"><div class="k"><i class="sw" style="background:var(--rev)"></i>Revenus</div><div class="v" id="tRev">0 €</div></div>
-      <div class="stat"><div class="k"><i class="sw" style="background:var(--var)"></i>Dépenses</div><div class="v" id="tDep">0 €</div></div>
-      <div class="stat"><div class="k"><i class="sw" style="background:var(--epa)"></i>Mis de côté</div><div class="v" id="tEpa">0 €</div></div>
-      <div class="stat"><div class="k"><i class="sw" style="background:var(--muted)"></i>Taux d'épargne</div><div class="v" id="tTaux">–</div></div>
-    </div>
-    </div>
+    <div class="ink pace hidden" id="pace" style="margin-top:22px"><div class="nl"><span>Rythme de dépense</span><span id="paceState"></span></div><div class="small muted" id="budLine" style="margin-top:4px"></div><svg id="paceSvg" viewBox="0 0 320 104" preserveAspectRatio="none" role="img"></svg><div class="mt"><span>1er</span><span>En pointillé, le rythme prévu</span><span id="paceEnd"></span></div></div>
     <div class="section">
       <div class="head"><h2 class="shine">Dernières opérations</h2><button class="linkbtn" data-go="tx">Tout voir</button></div>
       <div id="lastTx"></div>
@@ -514,7 +521,9 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
   <section id="v-bil" class="hidden">
     <div class="headline"><h1 class="shine" id="bilTitle"></h1><p id="bilSub"></p></div>
     <div class="seg seg3" id="bilPeriod" style="margin-bottom:14px"></div>
+    <div class="ink" style="padding:16px;margin-bottom:12px"><div class="row" style="gap:14px;flex-wrap:wrap;font-size:13px;margin-bottom:8px"><span><i class="sw" style="background:var(--cristal)"></i> Entrées</span><span><i class="sw" style="background:var(--or)"></i> Dépenses</span><span><i class="sw" style="background:#8C7340"></i> Épargne</span></div><svg id="flowChart" class="bil-chart" viewBox="0 0 340 190" role="img" aria-label="Entrées, dépenses et épargne par mois"></svg></div>
     <div class="stats" id="bilKpi"></div>
+    <div class="section"><div class="head"><h2 class="shine">Vers tes livrets</h2></div><div class="card" id="bilSav" style="padding:4px 16px"></div></div>
     <div class="section">
       <div class="head"><h2 class="shine">Dépenses par mois</h2><span class="small muted" id="bilHint">touche une barre</span></div>
       <div class="ink" style="padding:16px">
