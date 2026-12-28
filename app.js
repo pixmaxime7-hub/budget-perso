@@ -202,7 +202,7 @@ const store = {
   afterUnlock(data){
     applyLoaded(data&&data.settings||null, data&&data.months||{}, false);
     setSync("Chiffré sur cet appareil", true);
-    bqCheck(false);
+    bqCheck(false); Actu.load();
   },
   async saveLocal(){
     if(!Sec.key) return;
@@ -1011,6 +1011,39 @@ function renderMarkets(){
   el.innerHTML = rows + `<div class="mkt-foot">Cours Alpha Vantage : clôture de la veille pour la Bourse de Paris, temps réel pour les cryptos. ${q.n} requête${q.n>1?"s":""} sur 25 utilisée${q.n>1?"s":""} aujourd'hui.</div>`;
 }
 
+/* ---------- Actus finance : titres publics rassemblés par GitHub (actus.py), aucune donnée personnelle envoyée ---------- */
+const ACTU_URL="https://raw.githubusercontent.com/pixmaxime7-hub/budget-perso/actus/actus.json", ACTU_KEY="budget-perso-actus";
+const Actu={
+  d:null, at:0, busy:false, f:"p", ko:false,
+  F:[["p","Pour toi"],["bourse","Bourse"],["argent","Argent"],["eco","Économie"]],
+  clean(o){ if(!o||!Array.isArray(o.items)||isNaN(new Date(o.maj))) return null;
+    const items=o.items.slice(0,120).filter(x=>x&&typeof x.t==="string"&&/^https:\/\/[^\s"'<>]+$/.test(x.u)&&!isNaN(new Date(x.d))).map(x=>({t:x.t.slice(0,200),u:x.u,s:String(x.s||"").slice(0,40),r:String(x.r||"eco"),d:x.d,p:x.p?1:0}));
+    return items.length?{maj:o.maj,items}:null; },
+  ago(iso){ const m=Math.max(0,Math.round((Date.now()-new Date(iso))/60000)); return m<2?"à l'instant":m<60?`il y a ${m} min`:m<1440?`il y a ${Math.floor(m/60)} h`:m<2880?"hier":`il y a ${Math.floor(m/1440)} jours`; },
+  row(x){ return `<a class="news" href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.t)}</b><span>${esc(x.s)}, ${esc(this.ago(x.d))}</span></a>`; },
+  pick(f){ return this.d.items.filter(x=>f==="p"?x.p:x.r===f); },
+  maj(){ return `Mis à jour ${this.ago(this.d.maj)}${this.ko?", pas de réseau":""}.`; },
+  async load(force){
+    if(!this.d){ try{ this.d=this.clean(JSON.parse(localStorage.getItem(ACTU_KEY)||"null")); }catch(e){} this.render(); }
+    if(this.busy||(!force&&Date.now()-this.at<5*60000)) return; this.busy=true;
+    const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),12000);
+    try{ const res=await fetch(ACTU_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:ctl.signal}); if(!res.ok) throw 0;
+      const d=this.clean(await res.json()); if(!d) throw 0; this.d=d; this.at=Date.now(); this.ko=false; try{ localStorage.setItem(ACTU_KEY,JSON.stringify(d)); }catch(e){} }
+    catch(e){ this.ko=true; }
+    finally{ clearTimeout(to); this.busy=false; this.render(); } },
+  render(){ const sec=$("#actuSec"); if(!sec) return; sec.classList.toggle("hidden",!this.d); if(!this.d) return;
+    let L=this.pick("p").slice(0,3); if(L.length<3) L=L.concat(this.d.items.filter(x=>!L.includes(x)).slice(0,3-L.length));
+    $("#actuList").innerHTML=L.map(x=>this.row(x)).join("");
+    if($("#actuFull")) this.full(); },
+  full(){ const L=this.pick(this.f); $("#actuTabs").innerHTML=this.F.map(([k,n])=>`<button type="button" class="fbtn" data-af="${k}" aria-pressed="${k===this.f}">${n}</button>`).join("");
+    $("#actuFull").innerHTML=L.length?L.map(x=>this.row(x)).join(""):`<p class="small muted">Rien de récent dans cette rubrique.</p>`; $("#actuMaj").textContent=this.maj(); },
+  open(){ openSheet(`<h2>Actus finance</h2><div id="actuTabs" style="display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 16px"></div><div id="actuFull"></div>
+      <div class="row" style="gap:10px;justify-content:space-between;margin-top:16px"><span class="small muted" id="actuMaj"></span><button class="btn sm quiet" id="actuRe" type="button">Actualiser</button></div>`,()=>{
+      this.full(); $("#actuTabs").onclick=e=>{ const b=e.target.closest("[data-af]"); if(b){ this.f=b.dataset.af; this.full(); } };
+      $("#actuRe").onclick=async()=>{ const b=$("#actuRe"); b.disabled=true; b.textContent="Actualisation…"; await this.load(true); if(b.isConnected){ b.disabled=false; b.textContent="Actualiser"; } }; }); this.load(); }
+};
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden && Sec.key) Actu.load(); });
+
 /* ---------- Actu éco (connecteur Exa) ---------- */
 const EXA="Exa";
 function parseExa(txt){
@@ -1661,6 +1694,7 @@ document.getElementById("v-bil").addEventListener("click",e=>{
 $("#patCard").addEventListener("click",()=>openAlloc());
 $("#patCard").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openAlloc(); } });
 $("#newsRefresh").onclick=()=>refreshNews(false);
+if($("#actuAll")) $("#actuAll").onclick=()=>Actu.open();
 $("#addCat").onclick=()=>editCat(null);
 $("#uiBox").addEventListener("change",e=>{ if(e.target.id!=="uName") return; if(state.demo) exitDemoIfNeeded(); state.settings.ui={...(state.settings.ui||{}),name:e.target.value.trim()}; saveSettings(); applyUI(); });
 $("#prevM").onclick=()=>{ const [y,m]=state.cur.split("-").map(Number); const d=new Date(y,m-2,1); state.cur=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); render(); };

@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#EFF0F4">
 <title>Budget perso</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://www.alphavantage.co https://leapovocdvciwhybkwys.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://www.alphavantage.co https://leapovocdvciwhybkwys.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png?v=2">
@@ -516,6 +516,10 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
       <div class="head"><h2 class="shine">Dernières opérations</h2><button class="linkbtn" data-go="tx">Tout voir</button></div>
       <div id="lastTx"></div>
     </div>
+    <div class="section hidden" id="actuSec">
+      <div class="head"><h2 class="shine">Actus finance</h2><button class="linkbtn" id="actuAll" type="button">Tout voir</button></div>
+      <div class="card" id="actuList"></div>
+    </div>
   </section>
 
   <!-- BILAN -->
@@ -668,6 +672,6 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
 <div id="toastRoot"></div>
 
 <script src="vendor/pdf.min.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

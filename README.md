@@ -23,7 +23,7 @@ Ouvre l'adresse dans **Safari**, touche Partager, puis « Sur l'écran d'accueil
 
 ## Mettre à jour l'application
 
-Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw.js` (`budget-perso-v9` en `budget-perso-v10`, etc.). La nouvelle version s'affiche à l'ouverture suivante, avec du réseau.
+Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw.js` (`budget-perso-v10` en `budget-perso-v11`, etc.). La nouvelle version s'affiche à l'ouverture suivante, avec du réseau.
 
 ## Sécurité
 
@@ -36,3 +36,7 @@ Remplace les fichiers modifiés dans le dépôt, puis change le numéro dans `sw
 ## Licences
 
 pdf.js (Apache 2.0), polices Bricolage Grotesque et Figtree (SIL Open Font License) : voir les fichiers LICENSE dans `vendor/` et `fonts/`.
+
+## Actus finance
+
+`actus.py` lit des flux RSS publics et `.github/workflows/actus.yml` le lance environ toutes les 30 minutes. Le résultat (`actus.json`, uniquement des titres et des liens) va dans la branche `actus`. Pour arrêter : onglet Actions, « Actus finance », Disable workflow.

@@ -1,7 +1,7 @@
 /* Service worker : l'app fonctionne hors connexion.
    Les fichiers de l'app sont servis depuis le cache, et mis à jour en arrière-plan quand le réseau est là.
    Les appels à Alpha Vantage et au serveur bancaire ne sont jamais mis en cache. */
-const CACHE = "budget-perso-v9";
+const CACHE = "budget-perso-v10";
 const FILES = [
   "./", "index.html", "app.js", "retour.html", "retour.js", "confidentialite.html", "conditions.html", "pages.css", "manifest.webmanifest",
   "vendor/pdf.min.js", "vendor/pdf.worker.min.js",
